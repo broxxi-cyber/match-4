@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Mini Candy Crush - Teclado</title>
+<style>
+  body {
+    margin: 0;
+    background: #111;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    text-align: center;
+  }
+  canvas {
+    display: block;
+    margin: 20px auto;
+    background: #222;
+    border: 3px solid #fff;
+    outline: none;
+  }
+</style>
+</head>
+<body>
+  <h2>🍬 Mini Candy Crush con Teclado</h2>
+  <p id="score">Puntos: 0</p>
+  <p>Flechas = mover cursor · ENTER = seleccionar/intercambiar · ESC = cancelar · R = reiniciar</p>
+  <canvas id="game"></canvas>
+
+<script>
+(() => {
+  const FILAS = 8;
+  const COLUMNAS = 8;
+  const CELL = 70;
+  const COLORES = ["#e63946","#2a9d8f","#457b9d","#f4a261","#9d4edd"];
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  canvas.width = COLUMNAS * CELL;
+  canvas.height = FILAS * CELL;
+
+  const scoreEl = document.getElementById("score");
+
+  let tablero = [];
+  let cursor = {i:0,j:0};
+  let seleccionado = null;
+  let puntos = 0;
+
+  function randInt(n){ return Math.floor(Math.random()*n); }
+
+  function crearTablero(){
+    tablero = Array.from({length: FILAS}, () => 
+      Array.from({length: COLUMNAS}, () => randInt(COLORES.length))
+    );
+  }
+
+  function dibujar(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for (let i=0;i<FILAS;i++){
+      for (let j=0;j<COLUMNAS;j++){
+        const x = j * CELL;
+        const y = i * CELL;
+        const color = COLORES[tablero[i][j]];
+        ctx.fillStyle = color;
+        ctx.fillRect(x+5,y+5,CELL-10,CELL-10);
+        ctx.strokeStyle = "#000";
+        ctx.strokeRect(x,y,CELL,CELL);
+      }
+    }
+    // cursor blanco
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "white";
+    ctx.strokeRect(cursor.j*CELL+2, cursor.i*CELL+2, CELL-4, CELL-4);
+
+    // ficha seleccionada (amarillo)
+    if (seleccionado){
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "yellow";
+      ctx.strokeRect(seleccionado.j*CELL+6, seleccionado.i*CELL+6, CELL-12, CELL-12);
+    }
+  }
+
+  function detectarCombos(){
+    const eliminar = [];
+    // filas
+    for (let i=0;i<FILAS;i++){
+      for (let j=0;j<COLUMNAS-2;j++){
+        let c = tablero[i][j];
+        if (c>=0 && c===tablero[i][j+1] && c===tablero[i][j+2]){
+          eliminar.push([i,j],[i,j+1],[i,j+2]);
+        }
+      }
+    }
+    // columnas
+    for (let j=0;j<COLUMNAS;j++){
+      for (let i=0;i<FILAS-2;i++){
+        let c = tablero[i][j];
+        if (c>=0 && c===tablero[i+1][j] && c===tablero[i+2][j]){
+          eliminar.push([i,j],[i+1,j],[i+2,j]);
+        }
+      }
+    }
+    return eliminar;
+  }
+
+  function eliminarFichas(fichas){
+    fichas.forEach(([i,j])=>{
+      if (tablero[i][j] !== -1) {
+        tablero[i][j] = -1;
+        puntos += 10;
+      }
+    });
+    scoreEl.textContent = "Puntos: " + puntos;
+  }
+
+  function caerFichas(){
+    for (let j=0;j<COLUMNAS;j++){
+      for (let i=FILAS-1;i>=0;i--){
+        if (tablero[i][j] === -1){
+          for (let k=i;k>0;k--){
+            tablero[k][j] = tablero[k-1][j];
+          }
+          tablero[0][j] = randInt(COLORES.length);
+        }
+      }
+    }
+  }
+
+  function intercambiar(a,b){
+    let tmp = tablero[a.i][a.j];
+    tablero[a.i][a.j] = tablero[b.i][b.j];
+    tablero[b.i][b.j] = tmp;
+  }
+
+  function intentarIntercambio(a,b){
+    intercambiar(a,b);
+    const combos = detectarCombos();
+    if (combos.length===0){
+      intercambiar(a,b); // revertir
+      return false;
+    }
+    eliminarFichas(combos);
+    caerFichas();
+    return true;
+  }
+
+  function resolverEncadenamientos(){
+    while (true){
+      const combos = detectarCombos();
+      if (combos.length===0) break;
+      eliminarFichas(combos);
+      caerFichas();
+    }
+  }
+
+  function reiniciar(){
+    puntos = 0;
+    scoreEl.textContent = "Puntos: 0";
+    crearTablero();
+    resolverEncadenamientos();
+    dibujar();
+  }
+
+  function handleKey(e){
+    if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Enter","Escape","r","R"].includes(e.key)) {
+      e.preventDefault();
+    }
+
+    if (e.key==="ArrowUp" && cursor.i>0) cursor.i--;
+    if (e.key==="ArrowDown" && cursor.i<FILAS-1) cursor.i++;
+    if (e.key==="ArrowLeft" && cursor.j>0) cursor.j--;
+    if (e.key==="ArrowRight" && cursor.j<COLUMNAS-1) cursor.j++;
+    
+    if (e.key==="Enter"){
+      if (!seleccionado){
+        seleccionado = {i:cursor.i,j:cursor.j};
+      } else {
+        const dist = Math.abs(seleccionado.i-cursor.i)+Math.abs(seleccionado.j-cursor.j);
+        if (dist===1){
+          intentarIntercambio(seleccionado,{i:cursor.i,j:cursor.j});
+          resolverEncadenamientos();
+        }
+        seleccionado = null;
+      }
+    }
+    if (e.key==="Escape") seleccionado = null;
+    if (e.key==="r"||e.key==="R") reiniciar();
+
+    dibujar();
+  }
+
+  window.addEventListener("keydown",handleKey);
+  reiniciar();
+})();
+</script>
+</body>
+</html>
+
